@@ -58,5 +58,4 @@ full `out/findings.md` report.
 ## Limitations
 The snapshots are synthetic, so the figures are illustrative. This models the *core* of CRM data-quality
 and release support (validation, regression isolation, triage, release gating, KPIs); it is not a full
-platform (no live CRM connector, no workflow engine, no UI). The point is to show I understand what
-supporting a CRM platform through a release cycle requires and can build and query it in C# and SQL.
+platform (no live CRM connector, no workflow engine, no UI).
