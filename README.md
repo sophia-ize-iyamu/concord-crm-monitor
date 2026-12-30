@@ -1,61 +1,72 @@
 # Concord: a CRM data-quality and release-testing console
 
-What does a team supporting a CRM platform have to answer before a monthly release goes live? Whether
-the release broke any records. Which records, and why. Whether core data still matches the governed
-reference lists. Whether the open-defect backlog and cycle time are healthy enough to promote. And, in
-the end, a single call: ship it, watch it, or hold it. Concord is a small, working model of that, built
-end to end in **C# and SQL**.
+<p>
+  <img alt="C#" height="28" src="https://img.shields.io/badge/C%23-512BD4?style=plastic">
+  <img alt=".NET 10" height="28" src="https://img.shields.io/badge/.NET%2010-512BD4?logo=dotnet&amp;logoColor=white&amp;style=plastic">
+  <img alt="SQL" height="28" src="https://img.shields.io/badge/SQL-336791?style=plastic">
+  <img alt="SQLite" height="28" src="https://img.shields.io/badge/SQLite-003B57?logo=sqlite&amp;logoColor=white&amp;style=plastic">
+</p>
 
-It is a monitoring-and-support tool for a CRM / Opportunity-to-Engagement (O2E) pipeline: model the
-records in a database, validate them against governed reference data, run a UAT-style regression pass to
-isolate what a release broke, triage each break into a defect register, and gate the release.
+Concord is a C# and SQL console for the data checks in user acceptance testing (UAT), before a CRM release goes live. Every record is checked against 7 rules, and each break that's new in the release is logged as a defect. The release then gets a verdict of OK, WATCH or HOLD.
 
-## What it does
-- **Models a CRM pipeline in SQL**: accounts, opportunities through the O2E stages (Lead to Won/Lost),
-  governed reference data (the canonical stage and currency lists), and a defect register with a full
-  triage lifecycle (OPEN to TRIAGED to RESOLVED to VALIDATED).
-- **Holds two snapshots** of the same pipeline: **PRE** (the known-good baseline before a release) and
-  **POST** (the release candidate UAT has to clear).
-- **Validates every record against reference data**, in SQL, with seven rules: missing owner, off-list
-  stage, a Won opportunity with no amount, a stale open opportunity, an orphaned account, an off-list
-  currency, and a duplicate opportunity.
-- **Runs a regression pass**: a finding present in the candidate but not in the baseline is a regression
-  the release introduced. This separates "the release broke this" from pre-existing data debt.
-- **Triages and gates**: each regression is written to the defect register as a new OPEN defect, and the
-  release is gated **OK / WATCH / HOLD** by the worst severity found (a HIGH regression holds the release).
-- **Reports release-health KPIs**: open backlog, high-severity open count, mean cycle time (open to
-  resolved, in days), and validation rate.
-- **Writes a release report** to `out/findings.md`.
+## Main result
 
-## The data
-CRM record-level data is not public, so the project seeds **two reproducible synthetic snapshots** with
-regressions injected into the release candidate on purpose (the same honest approach as Takt and my
-Market Data Health Monitor). The injected regressions are one per rule: a blanked owner, a stage set
-off-reference, a Won deal with its amount nulled, a close date pushed into the past, a dropped account
-foreign key, an off-list currency, and a duplicated opportunity.
+![Figure 1: the 8 records after the sample release, with the 7 broken fields marked](docs/figure1_records.svg)
 
-The figures are illustrative, not a real client book. What is real is the **method**: the schema, the
-reference data, the SQL rules, the regression diff, and the triage lifecycle.
+The sample release is on **HOLD**: 7 of its 8 records break a rule, and 3 of those breaks are high severity. The baseline has none.
+
+- **High:** a won deal with no amount, a dropped account link and a stage that isn't on the approved list.
+- **Medium:** a blank owner, a close date in the past and a currency that isn't approved.
+- **Low:** a duplicate opportunity.
+
+I added 1 fault for each rule on purpose, and all 7 were found.
+
+## Process
+
+![Figure 2: process flow from the 2 snapshots to a verdict](docs/figure2_process.svg)
+
+- **Snapshots:** the same opportunity-to-engagement (O2E) pipeline before the release (PRE, the baseline) and after it (POST, the candidate).
+- **Regression:** a break that's in the candidate and not in the baseline. Older data problems don't count against the release.
+- **Defect register:** a log of every defect, with a status of OPEN, TRIAGED, RESOLVED or VALIDATED.
+- **Verdict:** HOLD for any high-severity regression, WATCH for a medium one and OK otherwise.
+
+## Rules
+
+![Table 1: the 7 rules, with their severity, check and sample break](docs/table1_rules.svg)
+
+Each rule is 1 SQL query in [Rules.cs](Rules.cs). The approved lists contain 6 stages and 4 currencies.
+
+## Release health
+
+![Figure 3: open defects before and after the sample release](docs/figure3_register.svg)
+
+The open backlog went from 2 defects to 9. Of the 5 older defects, 3 were resolved in 3 days on average, and 2 of those (67%) were validated.
+
+The full report is in [out/findings.md](out/findings.md).
 
 ## Run it
-Requires the .NET SDK (built and tested on .NET 10).
+
+Requires the .NET 10 SDK.
+
 ```bash
 dotnet run
 ```
-You will see the regression table, the release gate, and the release-health KPIs in the console, and a
-full `out/findings.md` report.
 
-## Concepts and references
-- **Data quality dimensions** (completeness, validity, consistency, uniqueness): the rule catalogue maps
-  to the DAMA-DMBOK data-quality dimensions used in data governance.
-- **Reference / master data**: the governed stage and currency lists are the reference data every record
-  is held to; off-list values are validity failures (DAMA reference-and-master-data management).
-- **Regression testing and release gating**: comparing a release candidate to a known-good baseline and
-  blocking promotion on a severity threshold is standard UAT / release-readiness practice.
-- **Defect lifecycle**: OPEN to TRIAGED to RESOLVED to VALIDATED mirrors a standard defect-tracking flow,
-  which is what the cycle-time and validation-rate KPIs measure.
+The regressions, the verdict and the release-health numbers are printed in the console. The full report is written to `out/findings.md`.
+
+After `dotnet run`, you can redraw the figures from the new database (requires Python and matplotlib):
+
+```bash
+python make_figures.py
+```
+
+## References
+
+- **DAMA-DMBOK:** the data-quality dimensions in these rules (completeness, validity, integrity, timeliness and uniqueness) and the use of reference data.
 
 ## Limitations
-The snapshots are synthetic, so the figures are illustrative. This models the *core* of CRM data-quality
-and release support (validation, regression isolation, triage, release gating, KPIs); it is not a full
-platform (no live CRM connector, no workflow engine, no UI).
+
+- Record-level CRM data isn't public, so both snapshots and the 5 older defects are synthetic.
+- I wrote the faults as well as the rules. Finding 7 of 7 means the rules work on these cases. Other faults, such as a record deleted by the release, aren't flagged.
+- Close dates are set from the day you run it, so the close date in the report changes. The counts don't.
+- A live CRM connection and a user interface are out of scope.
